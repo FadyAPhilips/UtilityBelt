@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tournament Builder</title>
+<link rel="stylesheet" href="../assets/ub-nav.css">
+<script src="../assets/ub-nav.js" defer></script>
+<style>
+  :root {
+    --bg:#f5f3ef; --panel:#ffffff; --ink:#1d1a16; --muted:#6f675d; --line:#e4dfd7;
+    --field:#ffffff; --chip:#f1ede6; --acc:#b45309; --acc-ink:#ffffff; --acc-soft:#fdf1e3;
+    --win:#15803d; --win-soft:#e7f6ec; --danger:#b42318;
+    --radius:12px; --tap:48px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#131211; --panel:#1d1b19; --ink:#f4f1ec; --muted:#a59d92; --line:#34302b;
+      --field:#151412; --chip:#28251f; --acc:#f59e0b; --acc-ink:#1d1305; --acc-soft:#33240f;
+      --win:#4ade80; --win-soft:#15301f; --danger:#f97066;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; padding: 60px 14px 96px; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  #app { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 650; }
+  .sub { color: var(--muted); margin: 4px 0 0; }
+  .muted { color: var(--muted); }
+  .wrap-text { overflow-wrap: anywhere; }
+  .hidden { display: none !important; }
+
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .top .title { min-width: 0; }
+  .crumb { background: none; border: 0; color: var(--muted); padding: 0; min-height: 0; font-size: 13px; margin-bottom: 6px; cursor: pointer; }
+  .crumb:hover { color: var(--acc); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; min-width: 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .grow { flex: 1 1 auto; min-width: 0; }
+
+  button, .btn {
+    font: inherit; min-height: var(--tap); padding: 0 16px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none;
+  }
+  button:hover { border-color: var(--acc); }
+  button.primary { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); font-weight: 650; }
+  button.ghost { background: transparent; }
+  button.small { min-height: 36px; padding: 0 10px; font-size: 13px; }
+  button.icon { min-width: 44px; min-height: 44px; padding: 0; }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: .45; cursor: not-allowed; border-color: var(--line); }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+  label.field { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  input[type=text], input[type=number], select, textarea {
+    font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line);
+    border-radius: 10px; padding: 0 12px; min-height: 44px; width: 100%;
+    font-size: 16px; /* below 16px iOS zooms in on focus */
+  }
+  textarea { padding: 10px 12px; min-height: 150px; resize: vertical; }
+  select { padding-right: 6px; }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: var(--panel); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed=true] { background: var(--acc); color: var(--acc-ink); font-weight: 650; }
+
+  .warn { color: var(--danger); font-size: 13px; margin-top: 6px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+
+  /* saved list */
+  .tlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .titem { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .titem .open { flex: 1 1 260px; text-align: left; justify-content: flex-start; flex-direction: column; align-items: flex-start; padding: 10px 14px; gap: 2px; min-width: 0; }
+  .titem .open strong { font-size: 16px; overflow-wrap: anywhere; }
+  .titem .open span { color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .badge.run { background: var(--acc-soft); color: var(--acc); }
+  .badge.fin { background: var(--win-soft); color: var(--win); }
+  .empty-state { text-align: center; padding: 36px 16px; color: var(--muted); }
+  .empty-state p { max-width: 460px; margin: 0 auto 16px; }
+
+  /* team builder */
+  .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .team { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-width: 0; }
+  .team.pool { border-style: dashed; }
+  .team-head { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .team-head input { font-weight: 650; }
+  .members { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+  .member { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+  .member select { width: auto; max-width: 120px; }
+  .add-member { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .seeds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: seed; }
+  .seeds li { display: flex; align-items: center; gap: 8px; background: var(--chip); border-radius: 10px; padding: 4px 4px 4px 12px; }
+  .seeds li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .seeds.players { counter-reset: none; }
+  .seeds.players li { padding: 4px; background: transparent; }
+  .seeds.players input { flex: 1; min-width: 0; }
+  .seeds li span::before { counter-increment: seed; content: counter(seed) ". "; color: var(--muted); }
+  .start-bar { display: flex; gap: 12px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+
+  /* run screen */
+  .run { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .run { grid-template-columns: minmax(300px, 380px) 1fr; align-items: start; } .run .now { position: sticky; top: 60px; } }
+  .now h2 { margin-bottom: 12px; }
+  .pick { width: 100%; min-height: 84px; font-size: 22px; font-weight: 700; padding: 10px 16px; overflow-wrap: anywhere; line-height: 1.2; }
+  .pick:hover { background: var(--acc-soft); }
+  .pick, .mrow .side { flex-direction: column; }
+  .who { display: block; font-size: 13px; font-weight: 450; color: var(--muted); margin-top: 2px; }
+  body.big .who { font-size: 18px; }
+  .vs { text-align: center; margin: 8px 0; color: var(--muted); font-size: 13px; }
+  .vs button { margin: 0 auto; display: flex; }
+  .upnext { margin-top: 14px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .done { text-align: center; padding: 20px 0; color: var(--muted); }
+
+  .banner { background: var(--win-soft); color: var(--win); border: 1px solid var(--win); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 14px; font-size: 20px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tabs button { min-height: 40px; }
+  .tabs button[aria-pressed=true] { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); font-weight: 650; }
+
+  .round-block { margin-bottom: 16px; }
+  .round-block h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 650; }
+  .mrow { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 6px; align-items: stretch; margin-bottom: 6px; }
+  .mrow.league { grid-template-columns: 1fr auto 1fr auto; }
+  .mrow .side { justify-content: center; text-align: center; padding: 6px 10px; overflow-wrap: anywhere; line-height: 1.2; min-width: 0; }
+  .mrow .side.won { background: var(--win-soft); border-color: var(--win); color: var(--win); font-weight: 700; }
+  .mrow .side.lost { opacity: .55; }
+  .mrow .mid { min-width: 64px; font-size: 13px; }
+  .mrow .mid.on { background: var(--chip); border-color: var(--ink); font-weight: 650; }
+  .mrow .tbd { color: var(--muted); font-style: italic; }
+  .mrow .static { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 0 6px; }
+  .rest { font-size: 13px; color: var(--muted); margin: 2px 0 0; }
+
+  /* bracket */
+  .bracket-wide { display: none; overflow-x: auto; padding-bottom: 6px; }
+  .bracket-narrow { display: block; }
+  @media (min-width: 900px) { .bracket-wide { display: block; } .bracket-narrow { display: none; } }
+  .bk { position: relative; }
+  .bk svg { position: absolute; inset: 0; pointer-events: none; }
+  .bk svg path { fill: none; stroke: var(--line); stroke-width: 2; }
+  .bk .col-title { position: absolute; top: 0; font-size: 12px; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: .05em; }
+  .bm { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: grid; grid-template-rows: 1fr 1fr; }
+  .bm div { display: flex; align-items: center; padding: 0 10px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bm div + div { border-top: 1px solid var(--line); }
+  .bm .won { background: var(--win-soft); color: var(--win); font-weight: 700; }
+  .bm .tbd { color: var(--muted); font-style: italic; }
+  .bm.bye { opacity: .6; border-style: dashed; }
+  .bcard { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .bcard div { padding: 10px 12px; overflow-wrap: anywhere; }
+  .bcard div + div { border-top: 1px solid var(--line); }
+  .bcard .won { background: var(--win-soft); color: var(--win); font-weight: 700; }
+  .bcard .tbd { color: var(--muted); font-style: italic; }
+
+  /* standings */
+  table.standings { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .standings th, .standings td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: center; }
+  .standings th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .standings td.team, .standings th.team { text-align: left; width: 100%; overflow-wrap: anywhere; }
+  .standings td.pts { font-weight: 750; }
+  .standings tr.leader td { background: var(--win-soft); }
+  @media (max-width: 420px) { .standings.compact .wdl { display: none; } }
+  .wdl-toggle { display: none; }
+  @media (max-width: 420px) { .wdl-toggle { display: inline-flex; } }
+
+  /* toast */
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 12px; padding: 8px 8px 8px 16px; display: flex; gap: 12px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 1000; max-width: calc(100% - 28px); }
+  #toast button { background: transparent; color: var(--bg); border-color: rgba(127,127,127,.5); min-height: 40px; }
+
+  /* big screen */
+  body.big { font-size: 20px; }
+  body.big h1 { font-size: 40px; }
+  body.big .pick { font-size: 40px; min-height: 140px; }
+  body.big .banner { font-size: 34px; }
+  body.big .standings td, body.big .standings th { padding: 16px 10px; font-size: 22px; }
+  body.big .mrow .side { font-size: 20px; }
+  body.big .edit-only { display: none !important; }
+  @media (min-width: 900px) { body.big .run { grid-template-columns: minmax(380px, 520px) 1fr; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+
+<script>
+/* TB-LOGIC-START */
+var TBLogic = (function () {
+  'use strict';
+
+  /* ---------- ids ---------- */
+  var uidCounter = 0;
+  function uid(prefix) {
+    uidCounter += 1;
+    return prefix + '_' + Date.now().toString(36) + uidCounter.toString(36) +
+      Math.floor(Math.random() * 1296).toString(36);
+  }
+
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+
+  /* ---------- names and random split ---------- */
+  function parseNames(text) {
+    var names = String(text || '').split(/\r?\n/)
+      .map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length > 0; });
+    var seen = {}, dupes = [], reported = {};
+    names.forEach(function (n) {
+      var k = n.toLowerCase();
+      if (seen[k] && !reported[k]) { dupes.push(seen[k]); reported[k] = true; }
+      if (!seen[k]) seen[k] = n;
+    });
+    return { names: names, duplicates: dupes };
+  }
+
+  function splitRandom(names, teamCount, rng) {
+    if (!(teamCount >= 2)) throw new RangeError('Need at least 2 teams.');
+    rng = rng || Math.random;
+    var pool = names.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1));
+      var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    var count = Math.min(teamCount, pool.length);
+    var teams = [];
+    for (var k = 0; k < count; k++) teams.push([]);
+    pool.forEach(function (n, idx) { teams[idx % count].push(n); });
+    return teams;
+  }
+
+  /* ---------- single elimination ---------- */
+  function seedPositions(size) {
+    var pos = [1, 2];
+    while (pos.length < size) {
+      var len = pos.length * 2, out = [];
+      pos.forEach(function (s) { out.push(s, len + 1 - s); });
+      pos = out;
+    }
+    return pos.slice(0, Math.max(size, 1));
+  }
+
+  function findMatch(matches, id) {
+    for (var i = 0; i < matches.length; i++) if (matches[i].id === id) return matches[i];
+    return null;
+  }
+
+  function buildBracket(seedIds) {
+    var n = seedIds.length;
+    if (n < 2) throw new RangeError('Need at least 2 teams.');
+    var size = 2;
+    while (size < n) size *= 2;
+    var rounds = Math.log2(size);
+    var byRound = [];
+    for (var r = 1; r <= rounds; r++) {
+      var count = size / Math.pow(2, r), list = [];
+      for (var s = 0; s < count; s++) {
+        list.push({ id: uid('m'), round: r, slot: s, a: null, b: null, result: null, bye: false, next: null });
+      }
+      byRound.push(list);
+    }
+    for (var ri = 0; ri < byRound.length - 1; ri++) {
+      byRound[ri].forEach(function (m) {
+        m.next = { matchId: byRound[ri + 1][Math.floor(m.slot / 2)].id, side: m.slot % 2 === 0 ? 'a' : 'b' };
+      });
+    }
+    var positions = seedPositions(size);
+    var all = [].concat.apply([], byRound);
+    byRound[0].forEach(function (m) {
+      var sa = positions[m.slot * 2], sb = positions[m.slot * 2 + 1];
+      var ta = sa <= n ? seedIds[sa - 1] : null, tb = sb <= n ? seedIds[sb - 1] : null;
+      if (ta && tb) { m.a = ta; m.b = tb; return; }
+      m.bye = true; m.a = ta || tb; m.b = null; m.result = 'a';
+      var nm = findMatch(all, m.next.matchId);
+      nm[m.next.side] = m.a;
+    });
+    return all;
+  }
+
+  // Put `winner` into the match after `match`; clear and cascade if that changes anything played.
+  function propagate(matches, match, winner) {
+    if (!match.next) return 0;
+    var nm = findMatch(matches, match.next.matchId);
+    if (!nm || nm[match.next.side] === winner) return 0;
+    nm[match.next.side] = winner;
+    if (nm.result === null) return 0;
+    nm.result = null;
+    return 1 + propagate(matches, nm, null);
+  }
+
+  function setBracketResult(matches, matchId, result) {
+    if (result !== 'a' && result !== 'b' && result !== null) throw new Error('Brackets have no draws.');
+    var ms = clone(matches);
+    var m = findMatch(ms, matchId);
+    if (!m) throw new Error('Unknown match.');
+    if (m.bye) throw new Error('A bye has no result to change.');
+    if (result !== null && (!m.a || !m.b)) throw new Error('Both teams are not known yet.');
+    m.result = result;
+    var cleared = propagate(ms, m, result === null ? null : m[result]);
+    return { matches: ms, cleared: cleared };
+  }
+
+  function bracketChampion(matches) {
+    var last = 0;
+    matches.forEach(function (m) { if (m.round > last) last = m.round; });
+    var fin = matches.filter(function (m) { return m.round === last; });
+    if (fin.length !== 1 || !fin[0].result) return null;
+    return fin[0][fin[0].result];
+  }
+
+  function roundName(round, totalRounds) {
+    var fromEnd = totalRounds - round;
+    if (fromEnd === 0) return 'Final';
+    if (fromEnd === 1) return 'Semifinal';
+    if (fromEnd === 2) return 'Quarterfinal';
+    return 'Round ' + round;
+  }
+
+  /* ---------- league (round robin) ---------- */
+  function buildLeague(teamIds, legs) {
+    legs = Math.max(1, Math.min(4, Math.floor(legs) || 1));
+    var ids = teamIds.slice();
+    if (ids.length < 2) throw new RangeError('Need at least 2 teams.');
+    if (ids.length % 2 === 1) ids.push(null); // rest placeholder
+    var m = ids.length, perLeg = m - 1, out = [];
+    for (var leg = 0; leg < legs; leg++) {
+      var rot = ids.slice();
+      for (var r = 0; r < perLeg; r++) {
+        var round = leg * perLeg + r + 1, slot = 0;
+        for (var i = 0; i < m / 2; i++) {
+          var x = rot[i], y = rot[m - 1 - i];
+          if (x === null || y === null) continue;
+          // alternate who is listed first so nobody is always "a"
+          var flip = (r % 2 === 1 && i === 0) !== (leg % 2 === 1);
+          out.push({ id: uid('m'), round: round, slot: slot++, a: flip ? y : x, b: flip ? x : y,
+            result: null, bye: false, next: null });
+        }
+        // rotate everything except index 0
+        rot = [rot[0], rot[m - 1]].concat(rot.slice(1, m - 1));
+      }
+    }
+    return out;
+  }
+
+  function restingTeams(teamIds, matches, round) {
+    var playing = {};
+    matches.forEach(function (x) { if (x.round === round) { playing[x.a] = true; playing[x.b] = true; } });
+    return teamIds.filter(function (t) { return !playing[t]; });
+  }
+
+  function setLeagueResult(matches, matchId, result) {
+    if (result !== 'a' && result !== 'b' && result !== 'draw' && result !== null) throw new Error('Bad result.');
+    var ms = clone(matches);
+    var m = findMatch(ms, matchId);
+    if (!m) throw new Error('Unknown match.');
+    m.result = result;
+    return ms;
+  }
+
+  // Points each team in `ids` earned from matches where both sides are in `ids`.
+  function pointsAmong(ids, matches) {
+    var inSet = {}, pts = {};
+    ids.forEach(function (t) { inSet[t] = true; pts[t] = 0; });
+    matches.forEach(function (x) {
+      if (!x.result || !inSet[x.a] || !inSet[x.b]) return;
+      if (x.result === 'draw') { pts[x.a] += 1; pts[x.b] += 1; }
+      else pts[x[x.result]] += 3;
+    });
+    return pts;
+  }
+
+  // Split ids into groups by a numeric key, highest first, keeping input order within groups.
+  function partitionBy(ids, key) {
+    var vals = [];
+    ids.forEach(function (t) { if (vals.indexOf(key[t]) === -1) vals.push(key[t]); });
+    vals.sort(function (p, q) { return q - p; });
+    return vals.map(function (v) { return ids.filter(function (t) { return key[t] === v; }); });
+  }
+
+  function standings(teamIds, matches) {
+    var stat = {};
+    teamIds.forEach(function (t) { stat[t] = { teamId: t, played: 0, w: 0, d: 0, l: 0, pts: 0 }; });
+    matches.forEach(function (x) {
+      if (!x.result || !stat[x.a] || !stat[x.b]) return;
+      var A = stat[x.a], B = stat[x.b];
+      A.played++; B.played++;
+      if (x.result === 'draw') { A.d++; B.d++; A.pts++; B.pts++; return; }
+      var W = x.result === 'a' ? A : B, Lo = x.result === 'a' ? B : A;
+      W.w++; W.pts += 3; Lo.l++;
+    });
+    var wins = {}, total = {};
+    teamIds.forEach(function (t) { wins[t] = stat[t].w; total[t] = stat[t].pts; });
+
+    // Head-to-head among the tied group, reapplied to any subgroup it leaves tied;
+    // when head-to-head can't split a group, fall back to total wins, then share.
+    function resolve(group) {
+      if (group.length < 2) return [group];
+      var parts = partitionBy(group, pointsAmong(group, matches));
+      if (parts.length > 1) {
+        return [].concat.apply([], parts.map(resolve));
+      }
+      return partitionBy(group, wins);
+    }
+
+    var groups = [].concat.apply([], partitionBy(teamIds, total).map(resolve));
+    var rows = [], ahead = 0;
+    groups.forEach(function (g) {
+      g.forEach(function (t) {
+        var row = stat[t];
+        row.rank = ahead + 1;
+        row.rankLabel = (g.length > 1 ? '=' : '') + row.rank;
+        rows.push(row);
+      });
+      ahead += g.length;
+    });
+    return rows;
+  }
+
+  function leagueChampions(teamIds, matches) {
+    if (!matches.length || matches.some(function (x) { return !x.result; })) return [];
+    return standings(teamIds, matches)
+      .filter(function (r) { return r.rank === 1; })
+      .map(function (r) { return r.teamId; });
+  }
+
+  /* ---------- tournaments ---------- */
+  function newTournament(name, now) {
+    return {
+      id: uid('t'), name: name, createdAt: now, updatedAt: now, status: 'setup', solo: false,
+      teams: [], unassigned: [],
+      stages: [{ id: uid('s'), type: 'bracket', teamIds: [], settings: { legs: 1 }, seeding: [], matches: [] }]
+    };
+  }
+
+  function validateTeams(teams, solo) {
+    var one = solo ? 'player' : 'team', Many = solo ? 'players' : 'teams';
+    if (teams.length < 2) throw new Error('Add at least 2 ' + Many + ' to start.');
+    var seen = {};
+    teams.forEach(function (tm, i) {
+      var n = String(tm.name || '').trim();
+      if (!n) throw new Error((solo ? 'Player ' : 'Team ') + (i + 1) + ' needs a name.');
+      var k = n.toLowerCase();
+      if (seen[k]) throw new Error('Two ' + Many + ' have the same name: "' + n + '".');
+      seen[k] = true;
+    });
+  }
+
+  function startTournament(t) {
+    validateTeams(t.teams, !!t.solo);
+    var out = clone(t), st = out.stages[0];
+    var ids = out.teams.map(function (tm) { return tm.id; });
+    st.teamIds = ids;
+    if (st.type === 'bracket') {
+      // keep any hand-set seeding, but make sure it holds exactly the current teams
+      var seeding = (st.seeding || []).filter(function (id) { return ids.indexOf(id) !== -1; });
+      ids.forEach(function (id) { if (seeding.indexOf(id) === -1) seeding.push(id); });
+      st.seeding = seeding;
+      st.matches = buildBracket(seeding);
+    } else {
+      st.matches = buildLeague(ids, st.settings && st.settings.legs);
+    }
+    out.status = 'running';
+    return out;
+  }
+
+  function stageChampions(stage) {
+    if (!stage.matches.length) return [];
+    if (stage.type === 'bracket') {
+      var c = bracketChampion(stage.matches);
+      return c ? [c] : [];
+    }
+    return leagueChampions(stage.teamIds, stage.matches);
+  }
+
+  function refreshStatus(t) {
+    if (t.status === 'setup') return t;
+    var out = clone(t);
+    out.status = stageChampions(out.stages[out.stages.length - 1]).length ? 'finished' : 'running';
+    return out;
+  }
+
+  /* ---------- storage, import, export ---------- */
+  function emptyState() { return { version: 1, tournaments: [] }; }
+
+  function looksLikeTournament(x) {
+    return !!x && typeof x === 'object' && typeof x.name === 'string' &&
+      Array.isArray(x.teams) && Array.isArray(x.stages);
+  }
+
+  function isStr(v) { return typeof v === 'string' && v.length > 0; }
+  // Ids end up in HTML attributes, so stored tournaments with any other characters get fresh ids.
+  function safeId(v) { return typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v); }
+  function hasUnsafeIds(t) {
+    var ids = [t.id];
+    t.teams.forEach(function (tm) { ids.push(tm.id); tm.members.forEach(function (m) { ids.push(m.id); }); });
+    t.unassigned.forEach(function (m) { ids.push(m.id); });
+    t.stages.forEach(function (st) { ids.push(st.id); st.matches.forEach(function (m) { ids.push(m.id); }); });
+    return !ids.every(safeId);
+  }
+  function normMember(m) {
+    m = m && typeof m === 'object' ? m : {};
+    return { id: isStr(m.id) ? m.id : uid('p'), name: String(m.name == null ? '' : m.name) };
+  }
+  function validMatch(m, teamSet) {
+    var side = function (v) { return v === null || (isStr(v) && teamSet[v]); };
+    return !!m && typeof m === 'object' && isStr(m.id) && typeof m.round === 'number' && typeof m.slot === 'number' &&
+      side(m.a) && side(m.b) && [null, 'a', 'b', 'draw'].indexOf(m.result) !== -1 && typeof m.bye === 'boolean' &&
+      (m.next === null || (!!m.next && isStr(m.next.matchId) && (m.next.side === 'a' || m.next.side === 'b')));
+  }
+
+  // Coerce anything tournament-shaped into a tournament the app can render.
+  function normalizeTournament(src) {
+    var now = Date.now();
+    var t = {
+      id: isStr(src.id) ? src.id : uid('t'),
+      name: String(src.name),
+      createdAt: typeof src.createdAt === 'number' ? src.createdAt : now,
+      updatedAt: typeof src.updatedAt === 'number' ? src.updatedAt : now,
+      status: ['setup', 'running', 'finished'].indexOf(src.status) !== -1 ? src.status : 'setup',
+      solo: src.solo === true,
+      teams: src.teams.filter(function (x) { return x && typeof x === 'object'; }).map(function (x) {
+        return { id: isStr(x.id) ? x.id : uid('tm'), name: String(x.name == null ? '' : x.name),
+          members: Array.isArray(x.members) ? x.members.map(normMember) : [] };
+      }),
+      unassigned: Array.isArray(src.unassigned) ? src.unassigned.map(normMember) : []
+    };
+    var teamSet = {};
+    t.teams.forEach(function (x) { teamSet[x.id] = true; });
+    var s = src.stages[0] && typeof src.stages[0] === 'object' ? src.stages[0] : {};
+    var legs = s.settings && typeof s.settings.legs === 'number' ? Math.max(1, Math.min(4, Math.floor(s.settings.legs))) : 1;
+    var onlyTeams = function (list) { return Array.isArray(list) ? list.filter(function (id) { return teamSet[id]; }) : []; };
+    var st = {
+      id: isStr(s.id) ? s.id : uid('s'),
+      type: s.type === 'league' ? 'league' : 'bracket',
+      teamIds: onlyTeams(s.teamIds), settings: { legs: legs }, seeding: onlyTeams(s.seeding),
+      matches: Array.isArray(s.matches) ? s.matches : []
+    };
+    var matchSet = {};
+    st.matches.forEach(function (m) { if (m && isStr(m.id)) matchSet[m.id] = true; });
+    var ok = st.matches.every(function (m) { return validMatch(m, teamSet) && (!m.next || matchSet[m.next.matchId]); });
+    if (!ok || !st.matches.length) { st.matches = []; t.status = 'setup'; }
+    t.stages = [st];
+    return t;
+  }
+
+  // Give a tournament fresh ids everywhere, remapping every reference.
+  function reid(t) {
+    var out = clone(t), teamMap = {}, matchMap = {};
+    out.id = uid('t');
+    out.teams.forEach(function (tm) { teamMap[tm.id] = uid('tm'); tm.id = teamMap[tm.id]; });
+    out.teams.forEach(function (tm) { tm.members.forEach(function (m) { m.id = uid('p'); }); });
+    out.unassigned.forEach(function (m) { m.id = uid('p'); });
+    out.stages.forEach(function (st) {
+      st.id = uid('s');
+      var mapT = function (id) { return id === null ? null : teamMap[id]; };
+      st.teamIds = st.teamIds.map(mapT);
+      st.seeding = st.seeding.map(mapT);
+      st.matches.forEach(function (m) { matchMap[m.id] = uid('m'); });
+      st.matches.forEach(function (m) {
+        m.id = matchMap[m.id]; m.a = mapT(m.a); m.b = mapT(m.b);
+        if (m.next) m.next = { matchId: matchMap[m.next.matchId], side: m.next.side };
+      });
+    });
+    return out;
+  }
+
+  // Individuals mode: each person competes as a one-member "team" named after them.
+  function playersFromNames(names) {
+    return names.map(function (n) { return { id: uid('tm'), name: n, members: [{ id: uid('p'), name: n }] }; });
+  }
+
+  function defaultTeamName(members, index) {
+    return members.length === 1 ? members[0] : 'Team ' + (index + 1);
+  }
+
+  function parseStored(raw) {
+    if (raw === null || raw === undefined || raw === '') return { state: emptyState(), corrupt: false };
+    try {
+      var s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.tournaments) || !s.tournaments.every(looksLikeTournament)) {
+        return { state: emptyState(), corrupt: true };
+      }
+      var list = s.tournaments.map(function (t) {
+        var n = normalizeTournament(t);
+        return hasUnsafeIds(n) ? reid(n) : n;
+      });
+      return { state: { version: 1, tournaments: list }, corrupt: false };
+    } catch (e) {
+      return { state: emptyState(), corrupt: true };
+    }
+  }
+
+  var NOT_EXPORT = "This file isn't a Tournament Builder export.";
+
+  function importData(state, data) {
+    var list;
+    if (looksLikeTournament(data)) list = [data];
+    else if (data && Array.isArray(data.tournaments) && data.tournaments.length &&
+             data.tournaments.every(looksLikeTournament)) list = data.tournaments;
+    else throw new Error(NOT_EXPORT);
+    var out = clone(state);
+    // Imported files are untrusted: repair the shape and replace every id.
+    list.forEach(function (t) { out.tournaments.push(reid(normalizeTournament(clone(t)))); });
+    return { state: out, added: list.length };
+  }
+
+  function exportData(tournaments) {
+    return JSON.stringify({ version: 1, tournaments: tournaments }, null, 2);
+  }
+
+  return {
+    normalizeTournament: normalizeTournament,
+    defaultTeamName: defaultTeamName,
+    playersFromNames: playersFromNames,
+    newTournament: newTournament,
+    validateTeams: validateTeams,
+    startTournament: startTournament,
+    stageChampions: stageChampions,
+    refreshStatus: refreshStatus,
+    parseStored: parseStored,
+    importData: importData,
+    exportData: exportData,
+    buildLeague: buildLeague,
+    restingTeams: restingTeams,
+    setLeagueResult: setLeagueResult,
+    standings: standings,
+    leagueChampions: leagueChampions,
+    uid: uid,
+    clone: clone,
+    parseNames: parseNames,
+    splitRandom: splitRandom,
+    seedPositions: seedPositions,
+    findMatch: findMatch,
+    buildBracket: buildBracket,
+    setBracketResult: setBracketResult,
+    bracketChampion: bracketChampion,
+    roundName: roundName
+  };
+})();
+/* TB-LOGIC-END */
+</script>
+
+<input type="file" id="importFile" accept=".json,application/json" class="hidden">
+<div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  var L = TBLogic;
+  var KEY = 'ub-tournament-builder-v1';
+  var BACKUP_KEY = 'ub-tournament-builder-v1-backup';
+  var app = document.getElementById('app');
+
+  /* ---------- state + storage ---------- */
+  var state = L.parseStored(null).state;
+  var ui = {
+    names: {},          // tournament id -> textarea text (not persisted)
+    teamCount: {},      // tournament id -> number
+    mode: {},           // tournament id -> 'random' | 'manual'
+    setupError: '',
+    tab: {},            // tournament id -> 'matches' | 'view'
+    bround: {},         // tournament id -> bracket round shown on phones
+    showWDL: false,
+    editing: false,
+    big: false
+  };
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) {}
+    var r = L.parseStored(raw);
+    state = r.state;
+    if (r.corrupt) {
+      try { localStorage.setItem(BACKUP_KEY, raw); } catch (e) {}
+      setTimeout(function () { toast("Saved data couldn't be read — started fresh (a backup was kept)."); }, 0);
+    }
+  }
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  function getT(id) {
+    for (var i = 0; i < state.tournaments.length; i++) if (state.tournaments[i].id === id) return state.tournaments[i];
+    return null;
+  }
+  // Replace a tournament with the result of fn(copy), bump updatedAt, save, re-render.
+  function update(id, fn) {
+    var i = state.tournaments.findIndex(function (t) { return t.id === id; });
+    if (i < 0) return;
+    var copy = L.clone(state.tournaments[i]);
+    var out = fn(copy) || copy;
+    out.updatedAt = Date.now();
+    ui.setupError = '';
+    state.tournaments[i] = out;
+    persist();
+    requestRender();
+  }
+
+  // A field's change event fires on pointerdown (blur). Re-rendering then would replace the
+  // button being tapped and swallow the tap, so wait until the pointer is released.
+  var pointerDown = false, renderPending = false;
+  function requestRender() {
+    if (pointerDown) renderPending = true; else render();
+  }
+  document.addEventListener('pointerdown', function () { pointerDown = true; }, true);
+  document.addEventListener('pointerup', function () {
+    setTimeout(function () {
+      pointerDown = false;
+      if (renderPending) { renderPending = false; render(); }
+    }, 0);
+  }, true);
+  document.addEventListener('pointercancel', function () {
+    pointerDown = false;
+    if (renderPending) { renderPending = false; render(); }
+  }, true);
+
+  /* ---------- routing ---------- */
+  function parseRoute() {
+    var h = location.hash.replace(/^#\/?/, '').split('/');
+    var t = (h[0] === 'setup' || h[0] === 'run') && h[1] ? getT(h[1]) : null;
+    // The screen always follows the tournament's status, whatever the URL says.
+    if (t) return { screen: t.status === 'setup' ? 'setup' : 'run', id: t.id };
+    return { screen: 'list' };
+  }
+  function go(route, replace) {
+    var hash = route.screen === 'list' ? '#/' : '#/' + route.screen + '/' + route.id;
+    ui.editing = false; ui.setupError = '';
+    if (location.hash === hash) render();
+    else if (replace) { history.replaceState(null, '', hash); render(); }
+    else location.hash = hash;
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', render);
+
+  /* ---------- helpers ---------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function teamName(t, id) {
+    if (!id) return '';
+    for (var i = 0; i < t.teams.length; i++) if (t.teams[i].id === id) return t.teams[i].name;
+    return '?';
+  }
+  function stage(t) { return t.stages[0]; }
+  // "team"/"player" wording that follows the tournament's individuals setting.
+  function noun(t, n) { var w = t.solo ? 'player' : 'team'; return n === 1 ? w : w + 's'; }
+  function countLabel(t) { return t.teams.length + ' ' + noun(t, t.teams.length); }
+  // Team name plus, when it adds anything, who is on the team (escaped HTML).
+  function teamLabel(t, id) {
+    var tm = t.teams.find(function (x) { return x.id === id; });
+    if (!tm) return esc(teamName(t, id));
+    var who = tm.members.map(function (m) { return m.name; });
+    var extra = who.length && !(who.length === 1 && who[0] === tm.name) ? '<span class="who">' + esc(who.join(', ')) + '</span>' : '';
+    return '<span>' + esc(tm.name) + '</span>' + extra;
+  }
+  function fmtDate(ms) {
+    try { return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
+    catch (e) { return ''; }
+  }
+  function joinNames(list) {
+    if (list.length <= 1) return list.join('');
+    return list.slice(0, -1).join(', ') + ' & ' + list[list.length - 1];
+  }
+  function championsText(t) {
+    var ch = L.stageChampions(stage(t)).map(function (id) { return teamName(t, id); });
+    if (!ch.length) return '';
+    return ch.length === 1 ? ch[0] : 'Joint: ' + joinNames(ch);
+  }
+  function totalRounds(st) {
+    return st.matches.reduce(function (mx, m) { return Math.max(mx, m.round); }, 0);
+  }
+  function matchLabel(t, m) {
+    var st = stage(t);
+    var label = st.type === 'bracket' ? L.roundName(m.round, totalRounds(st)) : 'Round ' + m.round;
+    var inRound = st.matches.filter(function (x) { return x.round === m.round && !x.bye; });
+    if (inRound.length > 1) label += ' · Match ' + (inRound.indexOf(m) + 1);
+    return label;
+  }
+  function playable(m) { return !m.bye && !m.result && m.a && m.b; }
+  function download(filename, text) {
+    var blob = new Blob([text], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  function shuffled(list) { return list.length < 2 ? list.slice() : [].concat.apply([], L.splitRandom(list, list.length)); }
+  function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tournament'; }
+
+  var toastTimer = null;
+  function toast(message, actionLabel, onAction) {
+    var el = document.getElementById('toast');
+    el.innerHTML = '<span>' + esc(message) + '</span>' + (actionLabel ? '<button type="button">' + esc(actionLabel) + '</button>' : '');
+    el.classList.remove('hidden');
+    if (actionLabel) {
+      el.querySelector('button').onclick = function () { el.classList.add('hidden'); onAction(); };
+    }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 5000);
+  }
+
+  /* ---------- render dispatch ---------- */
+  function render() {
+    var r = parseRoute();
+    document.body.classList.toggle('big', ui.big && r.screen === 'run');
+    try {
+      if (r.screen === 'setup') renderSetup(getT(r.id));
+      else if (r.screen === 'run') renderRun(getT(r.id));
+      else renderList();
+    } catch (err) {
+      app.innerHTML = '<div class="card empty-state"><p>Something went wrong showing this screen (' + esc(err.message) + ').</p>' +
+        '<button class="primary" data-act="home">Back to all tournaments</button></div>';
+    }
+    renderPending = false;
+    if (ui.refocus) {
+      var f = app.querySelector(ui.refocus);
+      ui.refocus = null;
+      if (f) f.focus();
+    }
+  }
+
+  /* ---------- screen: saved tournaments ---------- */
+  function statusBadge(t) {
+    if (t.status === 'finished') return '<span class="badge fin">Finished</span>';
+    if (t.status === 'running') return '<span class="badge run">In progress</span>';
+    return '<span class="badge">Setup</span>';
+  }
+  function renderList() {
+    document.title = 'Tournament Builder';
+    var list = state.tournaments.slice().sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+    var html = '<div class="top"><div class="title"><h1>Tournament Builder</h1>' +
+      '<p class="sub">Make teams, run a knockout or a league, tap who won.</p></div>' +
+      '<div class="row"><button class="primary" data-act="new">+ New tournament</button>' +
+      '<button data-act="import">Import</button>' +
+      (list.length ? '<button data-act="export-all">Export all</button>' : '') + '</div></div>';
+    if (!list.length) {
+      html += '<div class="card empty-state"><p>Split a group into random teams (or build teams by hand), then run a knockout bracket or a points league. ' +
+        'Works for anything — badminton, quiz night, FIFA. Everything is saved in this browser.</p>' +
+        '<button class="primary" data-act="new">+ New tournament</button></div>';
+    } else {
+      html += '<ul class="tlist">' + list.map(function (t) {
+        var st = stage(t);
+        var champ = t.status === 'finished' ? ' · 🏆 ' + esc(championsText(t)) : '';
+        return '<li class="card titem">' +
+          '<button class="ghost open" data-act="open" data-id="' + t.id + '"><strong>' + esc(t.name) + '</strong>' +
+          '<span>' + statusBadge(t) + ' ' + (st.type === 'bracket' ? 'Bracket' : 'League') + ' · ' +
+          countLabel(t) + champ + ' · ' + esc(fmtDate(t.updatedAt)) + '</span></button>' +
+          '<div class="row"><button class="small" data-act="rename" data-id="' + t.id + '">Rename</button>' +
+          '<button class="small" data-act="export-one" data-id="' + t.id + '">Export</button>' +
+          '<button class="small danger" data-act="delete" data-id="' + t.id + '">Delete</button></div></li>';
+      }).join('') + '</ul>';
+    }
+    app.innerHTML = html;
+  }
+
+  /* ---------- team cards (setup + edit-names on run screen) ---------- */
+  function memberRow(t, containerId, mem) {
+    var opts = t.teams.filter(function (tm) { return tm.id !== containerId; })
+      .map(function (tm) { return '<option value="' + tm.id + '">' + esc(tm.name || 'Unnamed team') + '</option>'; }).join('');
+    if (containerId !== '__pool') opts += '<option value="__pool">Unassigned</option>';
+    return '<li class="member">' +
+      '<input type="text" value="' + esc(mem.name) + '" aria-label="Member name" data-chg="member-name" data-team="' + containerId + '" data-member="' + mem.id + '">' +
+      '<select aria-label="Move ' + esc(mem.name) + ' to…" data-chg="move" data-team="' + containerId + '" data-member="' + mem.id + '">' +
+      '<option value="">Move to…</option>' + opts + '</select>' +
+      '<button class="icon ghost" title="Remove" aria-label="Remove ' + esc(mem.name) + '" data-act="del-member" data-team="' + containerId + '" data-member="' + mem.id + '">✕</button></li>';
+  }
+  function teamCards(t, locked) {
+    var html = '<div class="teams">' + t.teams.map(function (tm, i) {
+      return '<div class="team"><div class="team-head">' +
+        '<input type="text" value="' + esc(tm.name) + '" placeholder="Team ' + (i + 1) + '" aria-label="Team name" data-chg="team-name" data-team="' + tm.id + '">' +
+        (locked ? '' : '<button class="icon ghost danger" title="Delete team" aria-label="Delete team ' + esc(tm.name) + '" data-act="del-team" data-team="' + tm.id + '">🗑</button>') +
+        '</div><ul class="members">' + tm.members.map(function (m) { return memberRow(t, tm.id, m); }).join('') + '</ul>' +
+        '<form class="add-member" data-form="add-member" data-team="' + tm.id + '">' +
+        '<input type="text" name="m" placeholder="Add member" aria-label="Add member to ' + esc(tm.name) + '"><button class="small" type="submit">Add</button></form></div>';
+    }).join('');
+    if (t.unassigned.length) {
+      html += '<div class="team pool"><div class="team-head"><strong class="grow">Unassigned</strong></div><ul class="members">' +
+        t.unassigned.map(function (m) { return memberRow(t, '__pool', m); }).join('') + '</ul></div>';
+    }
+    return html + '</div>';
+  }
+  function playerCards(t, locked) {
+    var html = '<ul class="seeds players">' + t.teams.map(function (tm, i) {
+      return '<li><input type="text" value="' + esc(tm.name) + '" placeholder="Player ' + (i + 1) + '" aria-label="Player name" data-chg="team-name" data-team="' + tm.id + '">' +
+        (locked ? '' : '<button class="icon ghost danger" title="Remove player" aria-label="Remove ' + esc(tm.name) + '" data-act="del-team" data-team="' + tm.id + '">✕</button>') + '</li>';
+    }).join('') + '</ul>';
+    if (!locked) {
+      html += '<form class="add-member" data-form="add-player" style="margin-top:8px">' +
+        '<input type="text" name="m" placeholder="Add player" aria-label="Add player"><button class="small" type="submit">Add</button></form>';
+    }
+    return html;
+  }
+  function effectiveSeeding(t) {
+    var ids = t.teams.map(function (tm) { return tm.id; });
+    var s = (stage(t).seeding || []).filter(function (id) { return ids.indexOf(id) !== -1; });
+    ids.forEach(function (id) { if (s.indexOf(id) === -1) s.push(id); });
+    return s;
+  }
+
+  /* ---------- screen: setup ---------- */
+  function renderSetup(t) {
+    document.title = t.name + ' · Setup';
+    var st = stage(t);
+    var mode = t.solo ? 'solo' : (ui.mode[t.id] = (ui.mode[t.id] && ui.mode[t.id] !== 'solo' ? ui.mode[t.id] : (t.teams.length ? 'manual' : 'random')));
+    var namesText = ui.names[t.id] || '';
+    var parsed = L.parseNames(namesText);
+    var count = ui.teamCount[t.id] || 2;
+    var html = '<div class="top"><div class="title"><button class="crumb" data-act="home">← All tournaments</button><h1 class="wrap-text">' + esc(t.name) + '</h1>' +
+      '<p class="sub">Set up ' + noun(t, 2) + ' and pick a format.</p></div></div>';
+
+    html += '<div class="card"><div class="row" style="align-items:flex-end">' +
+      '<div class="grow" style="flex-basis:240px"><label class="field" for="tname">Tournament name</label>' +
+      '<input id="tname" type="text" value="' + esc(t.name) + '" data-chg="t-name"></div>' +
+      '<div><label class="field">Format</label><div class="seg">' +
+      '<button aria-pressed="' + (st.type === 'bracket') + '" data-act="format" data-val="bracket">Knockout bracket</button>' +
+      '<button aria-pressed="' + (st.type === 'league') + '" data-act="format" data-val="league">Points league</button></div></div>' +
+      (st.type === 'league' ? '<div><label class="field" for="legs">Each pair plays</label><select id="legs" data-chg="legs">' +
+        [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '"' + (st.settings.legs === n ? ' selected' : '') + '>' + (n === 1 ? 'once' : n + ' times') + '</option>'; }).join('') +
+        '</select></div>' : '') +
+      '</div><p class="hint">' + (st.type === 'bracket'
+        ? 'Lose once and you\'re out. Uneven numbers get byes automatically.'
+        : 'Everyone plays everyone. Win 3 · Draw 1 · Loss 0.') + '</p></div>';
+
+    html += '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">' + (t.solo ? 'Players' : 'Teams') + '</h2>' +
+      '<div class="seg"><button aria-pressed="' + (mode === 'random') + '" data-act="mode" data-val="random">Random teams</button>' +
+      '<button aria-pressed="' + (mode === 'manual') + '" data-act="mode" data-val="manual">Teams by hand</button>' +
+      '<button aria-pressed="' + (mode === 'solo') + '" data-act="mode" data-val="solo">Individuals</button></div></div>';
+    if (mode === 'solo') {
+      html += '<p class="hint" style="margin-top:0">Everyone competes as themselves — no teams.</p>' +
+        '<label class="field" for="names">Names — one per line</label>' +
+        '<textarea id="names" data-input="names" placeholder="Sam&#10;Lee&#10;Ava&#10;…">' + esc(namesText) + '</textarea>' +
+        '<p class="hint" id="names-hint">' + namesHint(parsed) + '</p>' +
+        '<button class="primary" style="margin-top:10px" data-act="add-players">Add these players</button>';
+      if (t.teams.length) html += '<h2 style="margin:18px 0 8px">' + countLabel(t) + '</h2>' + playerCards(t, false);
+      else html += playerCards(t, false);
+    } else if (mode === 'random') {
+      var max = Math.max(2, parsed.names.length);
+      html += '<label class="field" for="names">Names — one per line</label>' +
+        '<textarea id="names" data-input="names" placeholder="Sam&#10;Lee&#10;Ava&#10;…">' + esc(namesText) + '</textarea>' +
+        '<p class="hint" id="names-hint">' + namesHint(parsed) + '</p>' +
+        '<div class="row" style="margin-top:10px;align-items:flex-end"><div style="width:140px"><label class="field" for="tcount">Number of teams</label>' +
+        '<input id="tcount" type="number" min="2" max="' + max + '" value="' + count + '" data-input="tcount"></div>' +
+        '<button class="primary" data-act="split">' + (t.teams.length ? 'Reshuffle' : 'Split into teams') + '</button></div>' +
+        '<p class="hint">No teams? Choose <strong>Individuals</strong> above.</p>';
+    } else {
+      html += '<button data-act="add-team">+ Add team</button>';
+    }
+    html += '</div>';
+
+    if (!t.solo && (t.teams.length || t.unassigned.length)) html += teamCards(t, false);
+
+    if (st.type === 'bracket' && t.teams.length >= 2) {
+      var seeds = effectiveSeeding(t);
+      html += '<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Seeding</h2>' +
+        '<button class="small" data-act="seed-shuffle">Shuffle</button></div><ol class="seeds">' +
+        seeds.map(function (id, i) {
+          return '<li><span>' + esc(teamName(t, id) || 'Unnamed ' + noun(t, 1)) + '</span>' +
+            '<button class="icon ghost" aria-label="Move up" data-act="seed-up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+            '<button class="icon ghost" aria-label="Move down" data-act="seed-down" data-i="' + i + '"' + (i === seeds.length - 1 ? ' disabled' : '') + '>↓</button></li>';
+        }).join('') + '</ol><p class="hint">Top seeds get any byes and are kept apart until late rounds.</p></div>';
+    }
+
+    html += '<div class="start-bar" style="margin-top:14px">' + (ui.setupError ? '<span class="warn">' + esc(ui.setupError) + '</span>' : '') +
+      '<button class="primary" data-act="start">Start tournament →</button></div>';
+    app.innerHTML = html;
+  }
+  function namesHint(parsed) {
+    var n = parsed.names.length;
+    var s = n + ' name' + (n === 1 ? '' : 's');
+    if (parsed.duplicates.length) s += ' · <span class="warn">Listed more than once: ' + esc(parsed.duplicates.join(', ')) + '</span>';
+    return s;
+  }
+
+  /* ---------- screen: run ---------- */
+  function renderRun(t) {
+    document.title = t.name;
+    var st = stage(t);
+    var tab = ui.tab[t.id] || 'matches';
+    var next = st.matches.filter(playable);
+    var champs = L.stageChampions(st).map(function (id) { return teamName(t, id); });
+
+    var html = '<div class="top"><div class="title"><button class="crumb edit-only" data-act="home">← All tournaments</button>' +
+      '<h1 class="wrap-text">' + esc(t.name) + '</h1><p class="sub">' + (st.type === 'bracket' ? 'Knockout bracket' : 'Points league') +
+      ' · ' + countLabel(t) + '</p></div><div class="row">' +
+      '<button class="small edit-only" data-act="edit-names" aria-pressed="' + ui.editing + '">' + (ui.editing ? 'Done editing' : 'Edit names') + '</button>' +
+      '<button class="small edit-only" data-act="restart">Restart</button>' +
+      '<button class="small edit-only" data-act="export-one" data-id="' + t.id + '">Export</button>' +
+      '<button class="small" data-act="big" aria-pressed="' + ui.big + '">' + (ui.big ? 'Exit big screen' : 'Big screen') + '</button>' +
+      (document.documentElement.requestFullscreen ? '<button class="small" data-act="fullscreen">Fullscreen</button>' : '') +
+      '</div></div>';
+
+    if (champs.length) {
+      html += '<div class="banner">🏆 ' + (champs.length === 1 ? 'Champion: ' + esc(champs[0]) : 'Joint champions: ' + esc(joinNames(champs))) + '</div>';
+    }
+    if (ui.editing) {
+      html += '<div class="card"><h2>' + (t.solo ? 'Edit player names' : 'Edit names and members') + '</h2><p class="hint" style="margin-top:0">' +
+        (t.solo ? 'Players' : 'Teams') + ' can\'t be added or removed once started — use Restart for that.</p>' +
+        (t.solo ? playerCards(t, true) : teamCards(t, true)) + '</div>';
+    }
+
+    html += '<div class="run"><section class="card now"><h2>' + (next.length ? 'Now playing' : 'All matches played') + '</h2>';
+    if (next.length) {
+      var m = next[0];
+      html += '<p class="muted" style="margin:-6px 0 10px">' + esc(matchLabel(t, m)) + ' — tap the winner</p>' +
+        '<button class="pick" data-act="win" data-match="' + m.id + '" data-val="a">' + teamLabel(t, m.a) + '</button>' +
+        '<div class="vs">' + (st.type === 'league' ? '<button class="small" data-act="win" data-match="' + m.id + '" data-val="draw">Draw</button>' : 'vs') + '</div>' +
+        '<button class="pick" data-act="win" data-match="' + m.id + '" data-val="b">' + teamLabel(t, m.b) + '</button>';
+      if (next[1]) html += '<p class="upnext">Up next: ' + esc(teamName(t, next[1].a)) + ' vs ' + esc(teamName(t, next[1].b)) + '</p>';
+      var left = next.length;
+      html += '<p class="upnext">' + left + ' match' + (left === 1 ? '' : 'es') + ' ready to play</p>';
+    } else {
+      html += '<div class="done">' + (champs.length ? 'Tournament finished.' : 'Waiting on earlier results.') + '</div>';
+    }
+    html += '</section><section class="card">' +
+      '<div class="tabs"><button data-act="tab" data-val="matches" aria-pressed="' + (tab === 'matches') + '">Matches</button>' +
+      '<button data-act="tab" data-val="view" aria-pressed="' + (tab === 'view') + '">' + (st.type === 'bracket' ? 'Bracket' : 'Table') + '</button></div>';
+    if (tab === 'matches') html += matchList(t);
+    else html += st.type === 'bracket' ? bracketView(t) : tableView(t);
+    html += '</section></div>';
+    app.innerHTML = html;
+  }
+
+  function matchList(t) {
+    var st = stage(t), rounds = totalRounds(st), html = '';
+    for (var r = 1; r <= rounds; r++) {
+      var ms = st.matches.filter(function (x) { return x.round === r; });
+      var title = st.type === 'bracket' ? L.roundName(r, rounds) : 'Round ' + r;
+      html += '<div class="round-block"><h3>' + esc(title) + '</h3>';
+      ms.forEach(function (m) {
+        if (m.bye) {
+          html += '<div class="mrow"><div class="btn side won" style="cursor:default">' + esc(teamName(t, m.a)) + '</div>' +
+            '<div class="static">bye</div><div></div><div></div></div>';
+          return;
+        }
+        var ready = m.a && m.b;
+        function side(key) {
+          var id = m[key];
+          if (!id) return '<button class="side tbd" disabled>To be decided</button>';
+          var cls = m.result === key ? ' won' : (m.result && m.result !== key ? ' lost' : '');
+          return '<button class="side' + cls + '" data-act="result" data-match="' + m.id + '" data-val="' + key + '"' +
+            ' aria-pressed="' + (m.result === key) + '">' + teamLabel(t, id) + '</button>';
+        }
+        var mid = st.type === 'league'
+          ? '<button class="mid' + (m.result === 'draw' ? ' on' : '') + '" data-act="result" data-match="' + m.id + '" data-val="draw" aria-pressed="' + (m.result === 'draw') + '">Draw</button>'
+          : '<div class="static">vs</div>';
+        var clear = m.result ? '<button class="icon ghost" title="Clear result" aria-label="Clear result" data-act="result" data-match="' + m.id + '" data-val="">↺</button>' : '<div style="width:44px"></div>';
+        html += '<div class="mrow">' + side('a') + mid + side('b') + (ready ? clear : '<div style="width:44px"></div>') + '</div>';
+      });
+      if (st.type === 'league') {
+        var rest = L.restingTeams(st.teamIds, st.matches, r);
+        if (rest.length) html += '<p class="rest">' + esc(rest.map(function (id) { return teamName(t, id); }).join(', ')) + ' rest' + (rest.length === 1 ? 's' : '') + '</p>';
+      }
+      html += '</div>';
+    }
+    return html;
+  }
+
+  function bracketView(t) {
+    var st = stage(t), rounds = totalRounds(st);
+    // Wide: absolutely positioned columns + SVG connectors.
+    var W = 190, GAP = 44, H = 64, VGAP = 16, TOP = 26;
+    var firstCount = st.matches.filter(function (m) { return m.round === 1; }).length;
+    var height = TOP + firstCount * (H + VGAP);
+    var width = rounds * W + (rounds - 1) * GAP;
+    function pos(m) {
+      var span = Math.pow(2, m.round - 1) * (H + VGAP);
+      return { x: (m.round - 1) * (W + GAP), y: TOP + m.slot * span + (span - H - VGAP) / 2 + VGAP / 2 };
+    }
+    function cell(m, key) {
+      var id = m[key];
+      if (!id) return '<div class="tbd">' + (m.bye && key === 'b' ? 'bye' : 'TBD') + '</div>';
+      return '<div class="' + (m.result === key ? 'won' : '') + '" title="' + esc(teamName(t, id)) + '">' + esc(teamName(t, id)) + '</div>';
+    }
+    var boxes = '', paths = '', titles = '';
+    for (var r = 1; r <= rounds; r++) {
+      titles += '<div class="col-title" style="left:' + ((r - 1) * (W + GAP)) + 'px">' + esc(L.roundName(r, rounds)) + '</div>';
+    }
+    st.matches.forEach(function (m) {
+      var p = pos(m);
+      boxes += '<div class="bm' + (m.bye ? ' bye' : '') + '" style="left:' + p.x + 'px;top:' + p.y + 'px;width:' + W + 'px;height:' + H + 'px">' + cell(m, 'a') + cell(m, 'b') + '</div>';
+      if (m.next) {
+        var nm = L.findMatch(st.matches, m.next.matchId), q = pos(nm);
+        var x1 = p.x + W, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + (m.next.side === 'a' ? H / 4 : 3 * H / 4), mx = x1 + GAP / 2;
+        paths += '<path d="M' + x1 + ' ' + y1 + ' H' + mx + ' V' + y2 + ' H' + x2 + '"/>';
+      }
+    });
+    var wide = '<div class="bracket-wide"><div class="bk" style="width:' + width + 'px;height:' + height + 'px">' +
+      '<svg width="' + width + '" height="' + height + '" aria-hidden="true">' + paths + '</svg>' + titles + boxes + '</div></div>';
+
+    // Narrow: one round at a time.
+    var cur = ui.bround[t.id];
+    if (!cur) {
+      var firstOpen = st.matches.filter(playable)[0];
+      cur = firstOpen ? firstOpen.round : rounds;
+    }
+    var narrow = '<div class="bracket-narrow"><div class="tabs">';
+    for (var rr = 1; rr <= rounds; rr++) {
+      narrow += '<button class="small" data-act="bround" data-val="' + rr + '" aria-pressed="' + (rr === cur) + '">' + esc(L.roundName(rr, rounds)) + '</button>';
+    }
+    narrow += '</div>' + st.matches.filter(function (m) { return m.round === cur; }).map(function (m) {
+      function c(key) {
+        var id = m[key];
+        if (!id) return '<div class="tbd">' + (m.bye && key === 'b' ? 'bye' : 'To be decided') + '</div>';
+        return '<div class="' + (m.result === key ? 'won' : '') + '">' + esc(teamName(t, id)) + (m.result === key ? ' ✓' : '') + '</div>';
+      }
+      return '<div class="bcard">' + c('a') + c('b') + '</div>';
+    }).join('') + '</div>';
+    return wide + narrow;
+  }
+
+  function tableView(t) {
+    var st = stage(t);
+    var rows = L.standings(st.teamIds, st.matches);
+    var finished = L.stageChampions(st).length > 0;
+    return '<button class="small wdl-toggle" data-act="wdl" style="margin-bottom:8px">' + (ui.showWDL ? 'Hide W/D/L' : 'Show W/D/L') + '</button>' +
+      '<table class="standings' + (ui.showWDL ? '' : ' compact') + '"><thead><tr><th>#</th><th class="team">Team</th><th>P</th>' +
+      '<th class="wdl">W</th><th class="wdl">D</th><th class="wdl">L</th><th>Pts</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr class="' + (finished && r.rank === 1 ? 'leader' : '') + '"><td>' + esc(r.rankLabel) + '</td><td class="team">' + teamLabel(t, r.teamId) + '</td>' +
+          '<td>' + r.played + '</td><td class="wdl">' + r.w + '</td><td class="wdl">' + r.d + '</td><td class="wdl">' + r.l + '</td><td class="pts">' + r.pts + '</td></tr>';
+      }).join('') + '</tbody></table>' +
+      '<p class="hint">Ties: head-to-head between the tied teams, then total wins.</p>';
+  }
+
+  /* ---------- actions ---------- */
+  function currentId() { return parseRoute().id; }
+
+  function findMember(t, containerId, memberId) {
+    var list = containerId === '__pool' ? t.unassigned : (t.teams.find(function (tm) { return tm.id === containerId; }) || {}).members;
+    if (!list) return null;
+    var i = list.findIndex(function (m) { return m.id === memberId; });
+    return i < 0 ? null : { list: list, index: i, member: list[i] };
+  }
+
+  function recordResult(id, matchId, val) {
+    var t = getT(id), st = stage(t);
+    var result = val === '' ? null : val;
+    var m = L.findMatch(st.matches, matchId);
+    if (!m || m.result === result) return;
+    var prev = L.clone(st.matches);
+    var nextMatches;
+    try {
+      if (st.type === 'bracket') {
+        var r = L.setBracketResult(st.matches, matchId, result);
+        if (r.cleared > 0 && !confirm('This will clear ' + r.cleared + ' later result' + (r.cleared === 1 ? '' : 's') + ' that depended on this match. Continue?')) return;
+        nextMatches = r.matches;
+      } else {
+        nextMatches = L.setLeagueResult(st.matches, matchId, result);
+      }
+    } catch (e) { toast(e.message); return; }
+    update(id, function (c) { stage(c).matches = nextMatches; return L.refreshStatus(c); });
+    var msg = result === null ? 'Result cleared' : result === 'draw' ? 'Draw recorded' : teamName(t, m[result]) + ' wins';
+    toast(msg, 'Undo', function () {
+      update(id, function (c) { stage(c).matches = prev; return L.refreshStatus(c); });
+    });
+  }
+
+  var lastPick = 0;
+  function onClick(e) {
+    var el = e.target.closest('[data-act]');
+    if (!el || el.disabled) return;
+    var act = el.dataset.act, id = el.dataset.id || currentId(), val = el.dataset.val;
+    switch (act) {
+      case 'home': go({ screen: 'list' }); break;
+      case 'new': {
+        var t = L.newTournament('Tournament – ' + fmtDate(Date.now()), Date.now());
+        state.tournaments.push(t); persist();
+        go({ screen: 'setup', id: t.id }); break;
+      }
+      case 'open': go({ screen: getT(id).status === 'setup' ? 'setup' : 'run', id: id }); break;
+      case 'rename': {
+        var name = prompt('Rename tournament', getT(id).name);
+        if (name && name.trim()) update(id, function (c) { c.name = name.trim(); });
+        break;
+      }
+      case 'delete':
+        if (confirm('Delete "' + getT(id).name + '"? This can\'t be undone.')) {
+          state.tournaments = state.tournaments.filter(function (t) { return t.id !== id; });
+          persist(); render();
+        }
+        break;
+      case 'export-one': { var tt = getT(id); download(slug(tt.name) + '.json', L.exportData([tt])); break; }
+      case 'export-all': download('tournaments.json', L.exportData(state.tournaments)); break;
+      case 'import': document.getElementById('importFile').click(); break;
+
+      /* setup */
+      case 'format':
+        update(id, function (c) { stage(c).type = val; }); break;
+      case 'mode': {
+        var mt = getT(id), toSolo = val === 'solo';
+        if (toSolo === !!mt.solo) { ui.mode[id] = val; render(); break; }
+        // Switching between teams and individuals: everyone goes back into the names box.
+        var people = toSolo
+          ? [].concat.apply([], mt.teams.map(function (tm) { return tm.members.map(function (m) { return m.name; }); })).concat(mt.unassigned.map(function (m) { return m.name; }))
+          : mt.teams.map(function (tm) { return tm.name; });
+        if (people.length && !confirm('Switch to ' + (toSolo ? 'individuals' : 'teams') + '? The current ' + noun(mt, 2) + ' will be cleared and everyone\'s names put back in the list.')) break;
+        if (people.length) {
+          // Merge into whatever is already typed, without listing anyone twice.
+          var box = L.parseNames(ui.names[id] || '').names;
+          var have = box.map(function (n) { return n.toLowerCase(); });
+          people.forEach(function (n) { if (have.indexOf(n.toLowerCase()) === -1) { box.push(n); have.push(n.toLowerCase()); } });
+          ui.names[id] = box.join('\n');
+        }
+        ui.mode[id] = val;
+        update(id, function (c) { c.solo = toSolo; c.teams = []; c.unassigned = []; stage(c).seeding = []; });
+        break;
+      }
+      case 'add-players': {
+        var pp = L.parseNames(ui.names[id] || '');
+        if (!pp.names.length) { toast('Type some names first.'); break; }
+        ui.names[id] = '';
+        update(id, function (c) {
+          var add = L.playersFromNames(pp.names);
+          c.teams = c.teams.concat(add);
+          stage(c).seeding = shuffled(effectiveSeeding(c));
+        });
+        break;
+      }
+      case 'split': {
+        var parsed = L.parseNames(ui.names[id] || '');
+        if (parsed.names.length < 2) { toast('Enter at least 2 names first.'); break; }
+        var n = Math.max(2, Math.min(parseInt(ui.teamCount[id], 10) || 2, parsed.names.length));
+        var cur = getT(id);
+        var hasEdits = cur.teams.length > 0 || cur.unassigned.length > 0;
+        if (hasEdits && !confirm('Replace the current teams with a new random split?')) break;
+        var groups = L.splitRandom(parsed.names, n);
+        update(id, function (c) {
+          c.teams = groups.map(function (g, i) {
+            return { id: L.uid('tm'), name: L.defaultTeamName(g, i), members: g.map(function (nm) { return { id: L.uid('p'), name: nm }; }) };
+          });
+          c.unassigned = [];
+          stage(c).seeding = shuffled(c.teams.map(function (tm) { return tm.id; }));
+        });
+        break;
+      }
+      case 'add-team':
+        update(id, function (c) {
+          var seeds = effectiveSeeding(c), tm = { id: L.uid('tm'), name: 'Team ' + (c.teams.length + 1), members: [] };
+          c.teams.push(tm);
+          seeds.splice(Math.floor(Math.random() * (seeds.length + 1)), 0, tm.id); // new teams get a random seed
+          stage(c).seeding = seeds;
+        });
+        break;
+      case 'del-team':
+        update(id, function (c) {
+          var i = c.teams.findIndex(function (tm) { return tm.id === el.dataset.team; });
+          if (i < 0) return;
+          if (!c.solo) c.unassigned = c.unassigned.concat(c.teams[i].members);
+          c.teams.splice(i, 1);
+        });
+        break;
+      case 'del-member':
+        update(id, function (c) {
+          var f = findMember(c, el.dataset.team, el.dataset.member);
+          if (f) f.list.splice(f.index, 1);
+        });
+        break;
+      case 'seed-up': case 'seed-down': {
+        var i = parseInt(el.dataset.i, 10), j = act === 'seed-up' ? i - 1 : i + 1;
+        update(id, function (c) {
+          var s = effectiveSeeding(c);
+          if (j < 0 || j >= s.length) return;
+          var tmp = s[i]; s[i] = s[j]; s[j] = tmp;
+          stage(c).seeding = s;
+        });
+        break;
+      }
+      case 'seed-shuffle':
+        update(id, function (c) {
+          var s = effectiveSeeding(c);
+          stage(c).seeding = shuffled(s);
+        });
+        break;
+      case 'start': {
+        if (getT(id).status !== 'setup') { render(); break; }
+        var started;
+        var src = L.clone(getT(id));
+        stage(src).seeding = effectiveSeeding(src);
+        try { started = L.startTournament(src); }
+        catch (err) { ui.setupError = err.message; render(); break; }
+        ui.setupError = '';
+        update(id, function () { return started; });
+        go({ screen: 'run', id: id }, true); // Back from the matches returns to the list, not setup
+        break;
+      }
+
+      /* run */
+      case 'win':
+        // The next match appears under the same finger; ignore a fast second tap.
+        if (Date.now() - lastPick < 400) break;
+        lastPick = Date.now();
+        recordResult(id, el.dataset.match, val);
+        break;
+      case 'result': recordResult(id, el.dataset.match, val); break;
+      case 'tab': ui.tab[id] = val; render(); break;
+      case 'bround': ui.bround[id] = parseInt(val, 10); render(); break;
+      case 'wdl': ui.showWDL = !ui.showWDL; render(); break;
+      case 'edit-names': ui.editing = !ui.editing; render(); break;
+      case 'restart':
+        if (confirm('Restart with these teams? All results will be cleared.')) {
+          ui.bround[id] = 0;
+          try { var restarted = L.startTournament(getT(id)); }
+          catch (err) { toast(err.message); break; }
+          update(id, function () { return restarted; });
+        }
+        break;
+      case 'big': ui.big = !ui.big; render(); break;
+      case 'fullscreen':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(function () {});
+        break;
+    }
+  }
+
+  function onChange(e) {
+    var el = e.target, kind = el.dataset.chg;
+    if (!kind) return;
+    var id = currentId();
+    switch (kind) {
+      case 't-name':
+        if (el.value.trim()) update(id, function (c) { c.name = el.value.trim(); }); else requestRender();
+        break;
+      case 'legs': update(id, function (c) { stage(c).settings.legs = parseInt(el.value, 10) || 1; }); break;
+      case 'team-name':
+        if (parseRoute().screen === 'run') {
+          var nv = el.value.trim().toLowerCase();
+          var clash = getT(id).teams.some(function (x) { return x.id !== el.dataset.team && x.name.trim().toLowerCase() === nv; });
+          if (!nv || clash) { if (clash) toast('Another ' + noun(getT(id), 1) + ' already has that name.'); requestRender(); break; }
+        }
+        update(id, function (c) {
+          var tm = c.teams.find(function (x) { return x.id === el.dataset.team; });
+          if (!tm) return;
+          tm.name = el.value.trim();
+          if (c.solo && tm.members[0]) tm.members[0].name = tm.name; // a player is their own only member
+        });
+        break;
+      case 'member-name':
+        update(id, function (c) {
+          var f = findMember(c, el.dataset.team, el.dataset.member);
+          if (!f) return;
+          if (el.value.trim()) f.member.name = el.value.trim(); else f.list.splice(f.index, 1);
+        });
+        break;
+      case 'move':
+        if (!el.value) return;
+        update(id, function (c) {
+          var f = findMember(c, el.dataset.team, el.dataset.member);
+          if (!f) return;
+          f.list.splice(f.index, 1);
+          if (el.value === '__pool') c.unassigned.push(f.member);
+          else { var tm = c.teams.find(function (x) { return x.id === el.value; }); (tm ? tm.members : c.unassigned).push(f.member); }
+        });
+        break;
+    }
+  }
+
+  function onInput(e) {
+    var el = e.target, kind = el.dataset.input, id = currentId();
+    if (kind === 'names') {
+      ui.names[id] = el.value;
+      var hint = document.getElementById('names-hint');
+      if (hint) hint.innerHTML = namesHint(L.parseNames(el.value));
+      var tc = document.getElementById('tcount');
+      if (tc) tc.max = Math.max(2, L.parseNames(el.value).names.length);
+    } else if (kind === 'tcount') {
+      ui.teamCount[id] = parseInt(el.value, 10) || 2;
+    }
+  }
+
+  function onSubmit(e) {
+    var form = e.target;
+    if (form.dataset.form === 'add-player') {
+      e.preventDefault();
+      var pn = form.elements.m.value.trim();
+      if (!pn) return;
+      update(currentId(), function (c) {
+        var add = L.playersFromNames([pn])[0], seeds = effectiveSeeding(c);
+        c.teams.push(add);
+        seeds.splice(Math.floor(Math.random() * (seeds.length + 1)), 0, add.id);
+        stage(c).seeding = seeds;
+      });
+      ui.refocus = 'form[data-form="add-player"] input';
+      if (!pointerDown) render();
+      return;
+    }
+    if (form.dataset.form !== 'add-member') return;
+    e.preventDefault();
+    var name = form.elements.m.value.trim();
+    if (!name) return;
+    var teamId = form.dataset.team;
+    update(currentId(), function (c) {
+      var tm = c.teams.find(function (x) { return x.id === teamId; });
+      if (tm) tm.members.push({ id: L.uid('p'), name: name });
+    });
+    ui.refocus = 'form[data-team="' + teamId + '"] input';
+    if (!pointerDown) render();
+  }
+
+  document.getElementById('importFile').addEventListener('change', function (e) {
+    var file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    file.text().then(function (text) {
+      var data;
+      try { data = JSON.parse(text); } catch (err) { throw new Error("This file isn't a Tournament Builder export."); }
+      var r = L.importData(state, data);
+      state = r.state; persist(); render();
+      toast('Imported ' + r.added + ' tournament' + (r.added === 1 ? '' : 's') + '.');
+    }).catch(function (err) { toast(err.message); });
+  });
+
+  app.addEventListener('click', onClick);
+  app.addEventListener('change', onChange);
+  app.addEventListener('input', onInput);
+  app.addEventListener('submit', onSubmit);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && ui.big) { ui.big = false; render(); }
+  });
+
+  load();
+  render();
+})();
+</script>
+</body>
+</html>
